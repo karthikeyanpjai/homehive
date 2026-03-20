@@ -1,0 +1,554 @@
+generator client {
+  provider = "prisma-client-js"
+}
+
+datasource db {
+  provider = "postgresql"
+  url      = env("DATABASE_URL")
+}
+
+model Family {
+  id           String   @id @default(uuid())
+  name         String
+  inviteCode   String   @unique
+  timezone     String   @default("America/Los_Angeles")
+  createdAt    DateTime @default(now())
+  updatedAt    DateTime @updatedAt
+  members      User[]
+  tasks        Task[]
+  events       Event[]
+  groceryItems GroceryItem[]
+  budgetEntries BudgetEntry[]
+  transactions Transaction[]
+  deposits     Deposit[]
+  loans        Loan[]
+  investments  Investment[]
+  goals        SavingsGoal[]
+  messages     Message[]
+  chatRooms    ChatRoom[]
+  photos       Photo[]
+  albums       Album[]
+  chores       Chore[]
+  healthLogs   HealthLog[]
+  documents    Document[]
+  contacts     FamilyContact[]
+  notifications Notification[]
+  mealPlans    MealPlan[]
+}
+
+model User {
+  id           String     @id @default(uuid())
+  familyId     String
+  email        String     @unique
+  passwordHash String
+  firstName    String
+  lastName     String
+  role         UserRole   @default(MEMBER)
+  memberType   MemberType
+  avatarUrl    String?
+  fcmToken     String?
+  isOnline     Boolean    @default(false)
+  lastSeen     DateTime   @default(now())
+  createdAt    DateTime   @default(now())
+  updatedAt    DateTime   @updatedAt
+  family       Family     @relation(fields: [familyId], references: [id], onDelete: Cascade)
+  assignedTasks Task[]    @relation("TaskAssignee")
+  createdTasks  Task[]    @relation("TaskCreator")
+  choreAssignments ChoreAssignment[]
+  earnings     TaskEarning[]
+  deposits     Deposit[]
+  messages     Message[]
+  photoUploads Photo[]
+  healthLogs   HealthLog[]
+  notifications Notification[]
+  refreshTokens RefreshToken[]
+  @@index([familyId])
+}
+
+enum UserRole {
+  ADMIN
+  PARENT
+  MEMBER
+  CHILD
+}
+
+enum MemberType {
+  PARENT
+  CHILD
+  TEEN
+  GRANDPARENT
+  OTHER
+}
+
+model RefreshToken {
+  id        String   @id @default(uuid())
+  userId    String
+  token     String   @unique
+  expiresAt DateTime
+  createdAt DateTime @default(now())
+  user      User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+}
+
+model Task {
+  id          String     @id @default(uuid())
+  familyId    String
+  assigneeId  String
+  creatorId   String
+  title       String
+  description String?
+  status      TaskStatus @default(PLANNED)
+  priority    Priority   @default(MEDIUM)
+  dueDate     DateTime?
+  dueTime     String?
+  recurrence  String?
+  earnPoints  Float      @default(0)
+  earnAmount  Float      @default(0)
+  completedAt DateTime?
+  createdAt   DateTime   @default(now())
+  updatedAt   DateTime   @updatedAt
+  family      Family     @relation(fields: [familyId], references: [id], onDelete: Cascade)
+  assignee    User       @relation("TaskAssignee", fields: [assigneeId], references: [id])
+  creator     User       @relation("TaskCreator",  fields: [creatorId],  references: [id])
+  earnings    TaskEarning[]
+  @@index([familyId])
+  @@index([assigneeId])
+  @@index([status])
+}
+
+enum TaskStatus {
+  PLANNED
+  STARTED
+  IN_PROGRESS
+  COMPLETED
+}
+
+enum Priority {
+  LOW
+  MEDIUM
+  HIGH
+}
+
+model TaskEarning {
+  id       String   @id @default(uuid())
+  taskId   String
+  userId   String
+  amount   Float
+  earnedAt DateTime @default(now())
+  task     Task     @relation(fields: [taskId], references: [id], onDelete: Cascade)
+  user     User     @relation(fields: [userId], references: [id])
+}
+
+model Chore {
+  id          String   @id @default(uuid())
+  familyId    String
+  name        String
+  icon        String
+  points      Int      @default(10)
+  earnAmount  Float    @default(0)
+  recurrence  String
+  createdAt   DateTime @default(now())
+  family      Family   @relation(fields: [familyId], references: [id], onDelete: Cascade)
+  assignments ChoreAssignment[]
+}
+
+model ChoreAssignment {
+  id          String      @id @default(uuid())
+  choreId     String
+  userId      String
+  weekOf      DateTime
+  status      ChoreStatus @default(PENDING)
+  completedAt DateTime?
+  chore       Chore       @relation(fields: [choreId], references: [id], onDelete: Cascade)
+  user        User        @relation(fields: [userId], references: [id])
+  @@unique([choreId, userId, weekOf])
+}
+
+enum ChoreStatus {
+  PENDING
+  DONE
+  MISSED
+}
+
+model GroceryItem {
+  id            String   @id @default(uuid())
+  familyId      String
+  name          String
+  category      String
+  quantity      Float    @default(1)
+  unit          String?
+  estimatedCost Float    @default(0)
+  purchased     Boolean  @default(false)
+  weekOf        DateTime
+  createdAt     DateTime @default(now())
+  family        Family   @relation(fields: [familyId], references: [id], onDelete: Cascade)
+  @@index([familyId])
+}
+
+model BudgetEntry {
+  id        String     @id @default(uuid())
+  familyId  String
+  category  String
+  label     String
+  amount    Float
+  type      BudgetType
+  dueDay    Int?
+  paidAt    DateTime?
+  status    BillStatus @default(PLANNED)
+  recurring Boolean    @default(false)
+  month     String
+  createdAt DateTime   @default(now())
+  family    Family     @relation(fields: [familyId], references: [id], onDelete: Cascade)
+  @@index([familyId, month])
+}
+
+enum BudgetType {
+  BILL
+  EXPENSE
+  INCOME
+  INVESTMENT
+}
+
+enum BillStatus {
+  PLANNED
+  PAID
+  DUE_SOON
+  OVERDUE
+}
+
+model Transaction {
+  id       String   @id @default(uuid())
+  familyId String
+  userId   String?
+  name     String
+  category String
+  amount   Float
+  isIncome Boolean  @default(false)
+  date     DateTime
+  icon     String?
+  createdAt DateTime @default(now())
+  family   Family   @relation(fields: [familyId], references: [id], onDelete: Cascade)
+  @@index([familyId])
+}
+
+model Deposit {
+  id          String   @id @default(uuid())
+  familyId    String
+  userId      String
+  amount      Float
+  destination String
+  source      String
+  weekOf      DateTime
+  notes       String?
+  createdAt   DateTime @default(now())
+  family      Family   @relation(fields: [familyId], references: [id], onDelete: Cascade)
+  user        User     @relation(fields: [userId], references: [id])
+  @@index([familyId])
+  @@index([userId])
+}
+
+model Loan {
+  id             String   @id @default(uuid())
+  familyId       String
+  name           String
+  icon           String?
+  totalAmount    Float
+  remaining      Float
+  monthlyPayment Float
+  interestRate   Float
+  loanType       String
+  payoffDate     String?
+  createdAt      DateTime @default(now())
+  family         Family   @relation(fields: [familyId], references: [id], onDelete: Cascade)
+}
+
+model Investment {
+  id                  String   @id @default(uuid())
+  familyId            String
+  ownerId             String?
+  name                String
+  type                String
+  currentValue        Float    @default(0)
+  monthlyContribution Float    @default(0)
+  ytdReturn           Float    @default(0)
+  ticker              String?
+  shares              Float?
+  createdAt           DateTime @default(now())
+  updatedAt           DateTime @updatedAt
+  family              Family   @relation(fields: [familyId], references: [id], onDelete: Cascade)
+}
+
+model SavingsGoal {
+  id           String    @id @default(uuid())
+  familyId     String
+  icon         String    @default("⭐")
+  title        String
+  targetAmount Float
+  savedAmount  Float     @default(0)
+  targetDate   DateTime?
+  ownerId      String?
+  createdAt    DateTime  @default(now())
+  family       Family    @relation(fields: [familyId], references: [id], onDelete: Cascade)
+}
+
+model Event {
+  id           String    @id @default(uuid())
+  familyId     String
+  title        String
+  type         EventType
+  date         DateTime
+  time         String?
+  location     String?
+  notes        String?
+  pinnedMsg    String?
+  createdAt    DateTime  @default(now())
+  family       Family    @relation(fields: [familyId], references: [id], onDelete: Cascade)
+  guests       EventGuest[]
+  potluckItems PotluckItem[]
+  checklist    EventChecklistItem[]
+  @@index([familyId])
+}
+
+enum EventType {
+  POTLUCK
+  VACATION
+  BIRTHDAY
+  FAMILY_GATHERING
+  DATE_NIGHT
+  OTHER
+}
+
+model EventGuest {
+  id      String     @id @default(uuid())
+  eventId String
+  name    String
+  rsvp    RsvpStatus @default(PENDING)
+  event   Event      @relation(fields: [eventId], references: [id], onDelete: Cascade)
+}
+
+enum RsvpStatus {
+  YES
+  NO
+  MAYBE
+  PENDING
+}
+
+model PotluckItem {
+  id        String  @id @default(uuid())
+  eventId   String
+  dish      String
+  category  String
+  broughtBy String
+  confirmed Boolean @default(false)
+  event     Event   @relation(fields: [eventId], references: [id], onDelete: Cascade)
+}
+
+model EventChecklistItem {
+  id      String  @id @default(uuid())
+  eventId String
+  text    String
+  done    Boolean @default(false)
+  event   Event   @relation(fields: [eventId], references: [id], onDelete: Cascade)
+}
+
+model MealPlan {
+  id        String   @id @default(uuid())
+  familyId  String
+  dayOfWeek String
+  weekOf    DateTime
+  breakfast String?
+  lunch     String?
+  dinner    String?
+  votes     Int      @default(0)
+  createdAt DateTime @default(now())
+  family    Family   @relation(fields: [familyId], references: [id], onDelete: Cascade)
+  @@unique([familyId, dayOfWeek, weekOf])
+}
+
+model Recipe {
+  id           String   @id @default(uuid())
+  familyId     String
+  name         String
+  emoji        String?
+  category     String?
+  ingredients  Json     @default("[]")
+  instructions String?
+  prepTime     Int?
+  createdAt    DateTime @default(now())
+}
+
+model ChatRoom {
+  id         String       @id @default(uuid())
+  familyId   String
+  name       String
+  type       ChatRoomType
+  icon       String?
+  iconBg     String?
+  iconColor  String?
+  pinnedMsg  String?
+  createdAt  DateTime     @default(now())
+  family     Family       @relation(fields: [familyId], references: [id], onDelete: Cascade)
+  messages   Message[]
+  members    ChatRoomMember[]
+  @@index([familyId])
+}
+
+enum ChatRoomType {
+  COMMON
+  PRIVATE
+}
+
+model ChatRoomMember {
+  id       String   @id @default(uuid())
+  roomId   String
+  userId   String
+  joinedAt DateTime @default(now())
+  room     ChatRoom @relation(fields: [roomId], references: [id], onDelete: Cascade)
+  @@unique([roomId, userId])
+}
+
+model Message {
+  id        String    @id @default(uuid())
+  roomId    String
+  familyId  String
+  senderId  String
+  text      String
+  replyToId String?
+  readBy    String[]
+  createdAt DateTime  @default(now())
+  room      ChatRoom  @relation(fields: [roomId], references: [id], onDelete: Cascade)
+  family    Family    @relation(fields: [familyId], references: [id], onDelete: Cascade)
+  sender    User      @relation(fields: [senderId], references: [id])
+  reactions MessageReaction[]
+  replyTo   Message?  @relation("replies", fields: [replyToId], references: [id])
+  replies   Message[] @relation("replies")
+  @@index([roomId])
+}
+
+model MessageReaction {
+  id        String  @id @default(uuid())
+  messageId String
+  userId    String
+  emoji     String
+  message   Message @relation(fields: [messageId], references: [id], onDelete: Cascade)
+  @@unique([messageId, userId, emoji])
+}
+
+model Album {
+  id        String   @id @default(uuid())
+  familyId  String
+  name      String
+  emoji     String?
+  color     String?
+  createdAt DateTime @default(now())
+  family    Family   @relation(fields: [familyId], references: [id], onDelete: Cascade)
+  photos    Photo[]
+}
+
+model Photo {
+  id           String   @id @default(uuid())
+  familyId     String
+  albumId      String?
+  uploadedBy   String
+  title        String
+  caption      String?
+  tags         String[]
+  url          String
+  thumbnailUrl String?
+  cloudinaryId String?
+  takenAt      DateTime?
+  createdAt    DateTime @default(now())
+  family       Family   @relation(fields: [familyId], references: [id], onDelete: Cascade)
+  album        Album?   @relation(fields: [albumId], references: [id])
+  uploader     User     @relation(fields: [uploadedBy], references: [id])
+  likes        PhotoLike[]
+  comments     PhotoComment[]
+}
+
+model PhotoLike {
+  id      String @id @default(uuid())
+  photoId String
+  userId  String
+  photo   Photo  @relation(fields: [photoId], references: [id], onDelete: Cascade)
+  @@unique([photoId, userId])
+}
+
+model PhotoComment {
+  id        String   @id @default(uuid())
+  photoId   String
+  userId    String
+  text      String
+  createdAt DateTime @default(now())
+  photo     Photo    @relation(fields: [photoId], references: [id], onDelete: Cascade)
+}
+
+model HealthLog {
+  id       String   @id @default(uuid())
+  familyId String
+  userId   String
+  type     String
+  content  String
+  date     DateTime @default(now())
+  family   Family   @relation(fields: [familyId], references: [id], onDelete: Cascade)
+  user     User     @relation(fields: [userId], references: [id])
+  @@index([familyId])
+}
+
+model Document {
+  id           String    @id @default(uuid())
+  familyId     String
+  name         String
+  category     String
+  fileUrl      String    @default("")
+  cloudinaryId String?
+  expiresAt    DateTime?
+  ownerId      String?
+  createdAt    DateTime  @default(now())
+  family       Family    @relation(fields: [familyId], references: [id], onDelete: Cascade)
+}
+
+model FamilyContact {
+  id        String   @id @default(uuid())
+  familyId  String
+  name      String
+  role      String
+  phone     String?
+  email     String?
+  address   String?
+  createdAt DateTime @default(now())
+  family    Family   @relation(fields: [familyId], references: [id], onDelete: Cascade)
+}
+
+model Notification {
+  id       String              @id @default(uuid())
+  familyId String
+  userId   String
+  type     String
+  title    String
+  body     String
+  channel  NotificationChannel @default(IN_APP)
+  read     Boolean             @default(false)
+  data     Json?
+  sentAt   DateTime            @default(now())
+  family   Family              @relation(fields: [familyId], references: [id], onDelete: Cascade)
+  user     User                @relation(fields: [userId], references: [id])
+  @@index([userId, read])
+}
+
+enum NotificationChannel {
+  PUSH
+  EMAIL
+  SMS
+  IN_APP
+}
+
+model NotificationRule {
+  id         String                @id @default(uuid())
+  familyId   String
+  type       String
+  enabled    Boolean               @default(true)
+  leadTimes  String[]
+  channels   NotificationChannel[]
+  quietHours Boolean               @default(true)
+  updatedAt  DateTime              @updatedAt
+  @@unique([familyId, type])
+}

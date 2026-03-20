@@ -1,0 +1,15 @@
+const express = require('express')
+const prisma = require('../config/database').client
+const { authenticate, requireFamily } = require('../middleware/auth.middleware')
+const multer = require('multer')
+const cloudinary = require('../config/cloudinary')
+const upload = multer({storage:multer.memoryStorage(),limits:{fileSize:50*1024*1024}})
+const router = express.Router()
+router.use(authenticate, requireFamily)
+router.get('/albums', async(req,res,next)=>{ try { res.json(await prisma.album.findMany({where:{familyId:req.user.familyId},include:{_count:{select:{photos:true}}}})); } catch(e){next(e)} })
+router.post('/albums', async(req,res,next)=>{ try { res.status(201).json(await prisma.album.create({data:{...req.body,familyId:req.user.familyId}})); } catch(e){next(e)} })
+router.get('/photos', async(req,res,next)=>{ try { const {albumId,limit=24}=req.query; const where={familyId:req.user.familyId}; if(albumId)where.albumId=albumId; const photos=await prisma.photo.findMany({where,include:{uploader:{select:{id:true,firstName:true}},_count:{select:{likes:true,comments:true}}},orderBy:{createdAt:'desc'},take:parseInt(limit)}); res.json({photos}); } catch(e){next(e)} })
+router.post('/photos', upload.single('photo'), async(req,res,next)=>{ try { if(!req.file)return res.status(400).json({error:'No file uploaded'}); const result=await new Promise((ok,fail)=>{cloudinary.uploader.upload_stream({folder:`homehive/${req.user.familyId}/gallery`,transformation:[{width:1920,crop:'limit'}]},(err,r)=>err?fail(err):ok(r)).end(req.file.buffer)}); const {title,caption,albumId}=req.body; const tags=req.body.tags?JSON.parse(req.body.tags):[]; const photo=await prisma.photo.create({data:{title,caption,tags,albumId:albumId||null,url:result.secure_url,cloudinaryId:result.public_id,uploadedBy:req.user.id,familyId:req.user.familyId}}); res.status(201).json(photo); } catch(e){next(e)} })
+router.post('/photos/:id/like', async(req,res,next)=>{ try { const ex=await prisma.photoLike.findUnique({where:{photoId_userId:{photoId:req.params.id,userId:req.user.id}}}); if(ex){await prisma.photoLike.delete({where:{id:ex.id}});res.json({liked:false});}else{await prisma.photoLike.create({data:{photoId:req.params.id,userId:req.user.id}});res.json({liked:true});} } catch(e){next(e)} })
+router.post('/photos/:id/comments', async(req,res,next)=>{ try { res.status(201).json(await prisma.photoComment.create({data:{photoId:req.params.id,userId:req.user.id,text:req.body.text}})); } catch(e){next(e)} })
+module.exports = router
